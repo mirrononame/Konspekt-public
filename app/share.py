@@ -91,6 +91,8 @@ def export(subject_ids: list[str], options: dict | None = None, author: str = ""
             for name in OUTPUT_FILES:
                 if (d / "output" / name).is_file():
                     put(d / "output" / name, f"{base}/output/{name}")
+            for f in _files(d / "output" / "rys"):  # 3.1: малюнки з конспекту йдуть разом із ним
+                put(f, f"{base}/output/rys/{f.relative_to(d / 'output' / 'rys').as_posix()}")
             if opt["zdacha"]:
                 for f in _files(d / "output" / "zdacha"):
                     put(f, f"{base}/output/zdacha/{f.relative_to(d / 'output' / 'zdacha').as_posix()}")

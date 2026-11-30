@@ -3,7 +3,8 @@
 Запуск (у хмарному середовищі Claude, де є reportlab і шрифти DejaVu):
     python3 mkpdf.py notes.md notes.pdf "Підпис у колонтитулі" "Заголовок PDF"
 Підтримує: # ## ###, абзаци, **жирний**, *курсив*, списки (- / 1.) з вкладеністю,
-таблиці |a|b|, цитати > (як виноски), блоки коду ```.
+таблиці |a|b|, цитати > (як виноски), блоки коду ```,
+малюнки окремим рядком ![Rys. 1. Підпис](rys/plik.svg|.png|.jpg) — шлях відносно .md (3.1, SVG — через svgmini).
 """
 import re, sys
 from reportlab.lib.pagesizes import A4
@@ -13,8 +14,10 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import (Preformatted, BaseDocTemplate, PageTemplate, Frame, Paragraph, Spacer, Table, TableStyle,
-                                ListFlowable, ListItem, KeepTogether)
+                                ListFlowable, ListItem, KeepTogether, Image)
 import os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from svgmini import svg_drawing
 def _fonts():
     """DejaVu (хмара/Linux або встановлені у Windows) → інакше Arial + Consolas з Windows (кирилиця й польські літери є)."""
     win = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
@@ -74,6 +77,25 @@ def mklist(items, ordered):
         return ListFlowable(flow, bulletType="1", bulletFontName="D", bulletFontSize=9.6, leftIndent=16, spaceAfter=4, bulletFormat="%s.")
     return ListFlowable(flow, bulletType="bullet", start="•", bulletFontName="D", bulletFontSize=8.5, leftIndent=14, bulletColor=ACC, spaceAfter=4)
 md=open(sys.argv[1],encoding="utf-8").read().splitlines()
+BASE=os.path.dirname(os.path.abspath(sys.argv[1]))
+CAP=ParagraphStyle("cap", parent=base, fontName="DI", fontSize=8.6, leading=12, textColor=MUTED, alignment=1, spaceAfter=8)
+def figure(alt, src):
+    """3.1: малюнок + підпис; файл має лежати поруч із .md (без ../)."""
+    p=os.path.normpath(os.path.join(BASE, src))
+    if not p.startswith(BASE+os.sep) or not os.path.isfile(p):
+        return [Paragraph(inl(f"[brak rysunku: {src}]"), META)]
+    try:
+        if p.lower().endswith(".svg"):
+            img=svg_drawing(p, 170*mm, font="D", font_bold="DB", max_height=125*mm)
+        else:
+            from reportlab.lib.utils import ImageReader
+            iw, ih = ImageReader(p).getSize(); k=min(170*mm/iw, 125*mm/ih)
+            img=Image(p, iw*k, ih*k)
+    except Exception as e:
+        print(f"mkpdf: rysunek {src} pominięty: {e}", file=sys.stderr)
+        return [Paragraph(inl(f"[rysunek {src} — błąd: {e}]"), META)]
+    img.hAlign="CENTER"
+    return [Spacer(1,4), KeepTogether([img, Spacer(1,3), Paragraph(inl(alt), CAP)])] if alt else [Spacer(1,4), img, Spacer(1,8)]
 story=[]; i=0
 while i<len(md):
     l=md[i]
@@ -85,6 +107,9 @@ while i<len(md):
         t=Table([[Preformatted("\n".join(code), CODE)]], colWidths=[170*mm])
         t.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,-1),colors.HexColor("#f1f5f9")),("BOX",(0,0),(-1,-1),0.5,LINE),("LEFTPADDING",(0,0),(-1,-1),9),("TOPPADDING",(0,0),(-1,-1),6),("BOTTOMPADDING",(0,0),(-1,-1),6)]))
         story += [Spacer(1,2), KeepTogether(t), Spacer(1,6)]; continue
+    m=re.match(r"^\s*!\[([^\]]*)\]\(([^)\s]+)\)\s*$", l)
+    if m:
+        story += figure(m.group(1), m.group(2)); i+=1; continue
     if l.startswith("# "):
         story.append(Paragraph(inl(l[2:]),H1)); i+=1; continue
     if l.startswith("## "):
@@ -120,7 +145,7 @@ while i<len(md):
             i+=1
         story.append(mklist(items, ordered)); continue
     para=[]
-    while i<len(md) and md[i].strip() and not re.match(r"^(#|>|\||\s*[-*] |\s*\d+\. )", md[i]): para.append(md[i].strip()); i+=1
+    while i<len(md) and md[i].strip() and not re.match(r"^(#|>|\||\s*[-*] |\s*\d+\. |\s*!\[)", md[i]): para.append(md[i].strip()); i+=1
     style = META if para and para[0].startswith("**Przedmiot") else base
     story.append(Paragraph(inl(" ".join(para)), style))
 def deco(c, doc):

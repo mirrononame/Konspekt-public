@@ -4,7 +4,7 @@
 // Чого немає в словнику, лишається українським — нічого не ламається. Конспекти, нотатки й розшифровки не перекладаються.
 // Підключається перед app.js.
 
-const I18N = { lang: "uk", exact: new Map(), pats: [], obs: null, v: 2 };
+const I18N = { lang: "uk", exact: new Map(), pats: [], obs: null, v: 3 };
 const I18N_CYR = /[а-яіїєґА-ЯІЇЄҐ]/;
 const I18N_SKIP = ".md, .transcript, textarea, input, select.no-i18n, code, pre, .chat-j, .mono, [data-noi18n]";
 const I18N_ATTRS = ["placeholder", "title", "aria-label"];

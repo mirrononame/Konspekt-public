@@ -26,6 +26,11 @@
 4. Не створюй інших файлів з інструкціями (`instrukcja_*.md`, `plan_v2.md`, `zmiany.md`) — лише `plan.md`.
 5. Якщо `note` повторює вже розв'язане питання — відповідай у «Zmiany» одним рядком із посиланням на крок, а не новим розписом.
 
+**Сходинки (3.0):** разом із `plan.md` запиши `output/steps.json` — ті самі кроки «Krok po kroku» з тими самими номерами:
+`{"updated_at":"<ISO>","steps":[{"n":1,"title":"…","minutes":10,"todo":["…"],"check":"як перевірити","result":""}]}`.
+Застосунок показує їх як драбинку: поточний крок розгорнутий, зроблені — одним рядком із `result`. При оновленні інструкції
+`result` зроблених кроків не стирай.
+
 **Вихід:** `plan.md` → перевір `noteslint.py plan.md --type L` (є «Cel w 1 zdaniu», «Krok po kroku», «Do oddania»; таблиці) →
 `plan.pdf` (`mkpdf.py plan.md plan.pdf "<Предмет> · Instrukcja: <тема> · <дата> · Konspekt" "<Предмет> — <тема> (instrukcja)"`) →
 **останнім**, атомарно, `plan.json`: `{"completed_at":"<ISO зараз>","title":"<тема>","todos":[…як у A2…],"checklist":[…]}`.

@@ -11,8 +11,9 @@ The interface is available in Ukrainian, English or Russian (Settings → "Inter
 
 What it does:
 - **Lectures.** Recording from a phone or PC, audio, Teams video, slides, board photos. Subject and date are matched to the timetable.
-- **Notes.** "Za 1 minutę", plain-language explanations, typical mistakes, self-check questions. All notes of a subject can be merged into one PDF.
-- **Labs and projects.** Drop in the task, press "Copy request" and work with Claude in a separate chat. A log remembers where you stopped.
+- **Notes.** "Za 1 minutę", plain-language explanations, code examples in the subject's language, diagrams, typical mistakes, self-check questions. All notes of a subject can be merged into one PDF.
+- **Code viewer.** Files from labs and projects open right in the app: line numbers, syntax highlighting, copy.
+- **Labs and projects as steps.** Drop in the task and Claude splits the work into steps. Each next step knows what was done before, and "Work with Claude" opens a chat right at the current step.
 - **Semester.** Deadlines from ePortal, credit conditions, grades, a calendar on your phone, notifications.
 - **Sharing.** Give your finished notes to a classmate as one file.
 
@@ -51,7 +52,7 @@ Claude reads the `data/` folder and writes the notes there. The instructions for
 
 Instead of Cowork you can use Claude Code: run `claude` in the `data` folder and write the same phrase.
 
-**A lab or a project.** On the lab page (or "Subject → Project") press "Copy request" and paste it into a new project chat.
+**A lab or a project.** On the lab page (or "Subject → Project") press "Work with Claude" and paste the request into a new project chat.
 Claude reads the task, your code and the log of previous chats, and adds to the log at the end. The next chat continues from the same place.
 
 ## Sharing notes with a classmate
@@ -81,7 +82,7 @@ The PC must be on and Konspekt running.
 - Interface translations — `app/static/i18n/en.json`, `ru.json` (key — the Ukrainian text, value — the translation).
 - Tests: `pip install -r requirements-dev.txt`, `playwright install chromium`, `python -m pytest -q tests`.
   Tests run on synthetic data in a temporary folder.
-- What changed — `CHANGELOG.md` (in Ukrainian). Notes for Claude Code, if you develop the app with it — `CLAUDE.md`.
+- What changed — the **Releases** section on GitHub.
 
 ## License
 MIT — see `LICENSE`.

@@ -62,6 +62,23 @@ def _list(items: list[str], empty: str = "немає") -> str:
 
 
 # ---------------------------------------------------------------- лаба
+def _steps_md(lid: str, m: dict) -> str:
+    """3.0: кроки лаби з тим, що вже зроблено, — щоб новий чат продовжив з поточного кроку, а не почав спочатку."""
+    from . import steps
+    st = steps.info(lid, m)
+    if not st["total"]:
+        return ("Кроків ще немає. Склади інструкцію (`output/plan.md`) і разом з нею `output/steps.json` "
+                f"(формат — у `{PROTOCOL}`).")
+    lines = []
+    for s in st["steps"]:
+        mark = "✓" if s["done"] else ("→" if s["n"] == st["current"] else " ")
+        lines.append(f"- {mark} **{s['n']}. {s['title']}**" + (f" — зроблено: {s['result']}" if s.get("result") else ""))
+    cur = next((s for s in st["steps"] if s["n"] == st["current"]), None)
+    head = (f"Поточний крок: **{cur['n']}. {cur['title']}**. Зроблене не повторюй; результат кроку запиши в `steps.json → result`."
+            if cur else "Усі кроки позначені зробленими — допоможи із здачею.")
+    return head + "\n" + "\n".join(lines)
+
+
 def lecture_paths(lid: str) -> tuple[Path, Path]:
     d = lectures.lecture_dir(lid)
     return d / "CHAT.md", d / "journal.md"
@@ -107,6 +124,9 @@ _Склав застосунок «Конспект» {storage.now_iso()[:16].re
 - Файли до здачі: `{rel}/output/zdacha/`
 - Студент відмітив зробленим: {"; ".join(pr["done"]) or "нічого"}
 - Ще не зроблено: {"; ".join(pr["open"]) or "—"}{" · **уже здано**" if pr.get("submitted") else ""}
+
+## Кроки (сходинки)
+{_steps_md(lid, m)}
 
 ## Терміни
 {chr(10).join(f"- {x['due']}: {x['title']}" for x in dl) or "- у застосунку термінів немає; якщо є в умові — виконуй за умовою"}

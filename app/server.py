@@ -26,9 +26,9 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import applog, chat, compact, share, course, eportal, project, push, semester, lectures, materials, planner, recorder, remote, schedule, storage, study, transcriber, usos, video
+from . import applog, chat, compact, share, steps, course, eportal, project, push, semester, lectures, materials, planner, recorder, remote, schedule, storage, study, transcriber, usos, video
 
-VERSION = "2.10.1"
+VERSION = "3.1.0"
 # Бета: окрема копія даних (KONSPEKT_DATA), без синхронізацій, стиснення і Tailscale — реальні дані не чіпаються
 BETA = os.environ.get("KONSPEKT_BETA") == "1"
 if BETA:
@@ -421,6 +421,11 @@ def list_lectures(subject: str | None = None, status: str | None = None):
         items = [m for m in items if m.get("subject_id") == subject]
     if status:
         items = [m for m in items if m["status"] == status]
+    if subject:  # 3.0: «Шлях семестру» показує, на якому кроці кожна лаба
+        for m in items:
+            if m.get("type") in course.PLAN_TYPES and not project.is_project_meeting(m):
+                st = steps.info(m["id"], m)
+                m["steps_brief"] = {"done": st["done"], "total": st["total"]}
     return items
 
 
@@ -445,7 +450,22 @@ def get_lecture(lid: str):
     m["project_meeting"] = project.is_project_meeting(m)  # 2.4: файли й кроки — на сторінці предмета
     if m.get("type") in course.PLAN_TYPES and not m["project_meeting"]:
         m["chat"] = chat.lecture_info(lid)  # 2.7: «Робота в чаті»
+        m["steps"] = steps.info(lid, m)     # 3.0: «сходинки»
+    m["related"] = steps.related(m, lectures.list_all())  # 3.0: «Знадобиться»
     return m
+
+
+@app.post("/api/lectures/{lid}/steps/{n}/done")
+async def lecture_step_done(lid: str, n: int, request: Request):
+    b = await request.json()
+    r = steps.set_done(lid, n, bool(b.get("done", True)))
+    bump()
+    return r
+
+
+@app.get("/api/today")
+def today_view():
+    return steps.today()
 
 
 @app.patch("/api/lectures/{lid}")
@@ -487,11 +507,23 @@ async def upload_file(lid: str, file: UploadFile = File(...), duration: str | No
     return res
 
 
+ACTIVE_EXT = {".svg", ".html", ".htm", ".xhtml", ".xml"}
+
+
+def _serve(p: Path, download: int = 0, no_store: bool = False) -> FileResponse:
+    """3.1: файл для перегляду чи завантаження. SVG/HTML з пакета однокурсника чи від Claude відкриваються
+    в «пісочниці» (CSP sandbox) — скрипти в них не виконуються на адресі застосунку."""
+    headers = {"Cache-Control": "no-store"} if no_store else {}
+    if p.suffix.lower() in ACTIVE_EXT:
+        headers["Content-Security-Policy"] = "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'"
+        headers["X-Content-Type-Options"] = "nosniff"
+    return FileResponse(p, filename=p.name if download else None,
+                        content_disposition_type="attachment" if download else "inline", headers=headers)
+
+
 @app.get("/api/lectures/{lid}/files/{kind}/{name}")
 def get_file(lid: str, kind: str, name: str, download: int = 0):
-    p = lectures.file_path(lid, kind, name)
-    return FileResponse(p, filename=p.name if download else None,
-                        content_disposition_type="attachment" if download else "inline")
+    return _serve(lectures.file_path(lid, kind, name), download)
 
 
 @app.delete("/api/lectures/{lid}/files/{kind}/{name}")
@@ -507,9 +539,7 @@ def get_output(lid: str, name: str, download: int = 0):
     p = (d / name).resolve()
     if d.resolve() not in p.parents or not p.is_file():
         raise HTTPException(404, "Файл не знайдено")
-    return FileResponse(p, filename=p.name if download else None,
-                        content_disposition_type="attachment" if download else "inline",
-                        headers={"Cache-Control": "no-store"})
+    return _serve(p, download, no_store=True)
 
 
 @app.put("/api/lectures/{lid}/transcript")
@@ -985,9 +1015,7 @@ async def upload_subject_file(sid: str, file: UploadFile = File(...)):
 
 @app.get("/api/subjects/{sid}/files/{name}")
 def get_subject_file(sid: str, name: str, download: int = 0):
-    p = materials.file_path(sid, name)
-    return FileResponse(p, filename=p.name if download else None,
-                        content_disposition_type="attachment" if download else "inline")
+    return _serve(materials.file_path(sid, name), download)
 
 
 @app.delete("/api/subjects/{sid}/files/{name}")
@@ -1655,9 +1683,7 @@ async def project_promote(sid: str, request: Request):
 
 @app.get("/api/subjects/{sid}/project/file/{area}/{name:path}")
 def project_file(sid: str, area: str, name: str, download: int = 0):
-    p = project.file_path(sid, area, name)
-    return FileResponse(p, filename=p.name if download else None,
-                        content_disposition_type="attachment" if download else "inline", headers={"Cache-Control": "no-store"})
+    return _serve(project.file_path(sid, area, name), download, no_store=True)
 
 
 @app.get("/api/calendar-info")

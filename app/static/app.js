@@ -218,8 +218,9 @@ function renderNav() {
     (href === "#/subjects" && (cur.startsWith("#/subject/") || cur.startsWith("#/lecture")));
   const waiting = claudeWaiting();
   const recOn = typeof REC !== "undefined" && REC.state !== "idle";
-  $("#nav").innerHTML = NAV.map((n) => `<a href="${n.href}" class="${isActive(n.href) ? "active" : ""}">${icon(n.ic)}<span>${n.t}</span>${n.badge && waiting ? `<span class="count" title="Чекають на Claude">${waiting}</span>` : ""}${n.badge && S.state?.todo_open ? `<span class="count" style="background:var(--warn-soft);color:var(--warn)" title="Пунктів до здачі">${S.state.todo_open}</span>` : ""}</a>`).join("")
-    + `<a href="${recOn ? "#/record" : "#/upload"}" class="nav-add ${isActive("#/upload") || isActive("#/record") ? "active" : ""}">${recOn ? `<span class="rec-dot"></span><span>Іде запис</span>` : `${icon("plus")}<span>Додати / записати</span>`}</a>`
+  // 3.0: одна кнопка «Додати» нагорі (запис — усередині), три розділи, решта — дрібно внизу
+  $("#nav").innerHTML = `<a href="${recOn ? "#/record" : "#/upload"}" class="nav-add-btn ${recOn ? "live" : ""}">${recOn ? `<span class="rec-dot"></span><span>Іде запис</span>` : `${icon("plus")}<span>Додати</span>`}</a>`
+    + NAV.map((n) => `<a href="${n.href}" class="${isActive(n.href) ? "active" : ""}">${icon(n.ic)}<span>${n.t}</span>${n.badge && waiting ? `<span class="count" title="Чекають на Claude">${waiting}</span>` : ""}</a>`).join("")
     + `<div class="nav-more-t">Ще</div>` + MORE_ITEMS.map((n) => `<a href="${n.href}" class="small-nav ${isActive(n.href) ? "active" : ""}">${icon(n.ic)}<span>${n.t}</span></a>`).join("");
   // телефон: Сьогодні · Предмети · «+» · Семестр · Ще
   const moreActive = MORE_ITEMS.some((n) => isActive(n.href));
@@ -367,7 +368,7 @@ async function bindCopyPrompt(root = document) {
 // ============================================================ HOME
 async function viewHome() {
   const render = async () => {
-    const [items, wk] = await Promise.all([GET("/api/lectures"), GET("/api/week")]);
+    const [items, wk, td] = await Promise.all([GET("/api/lectures"), GET("/api/week"), GET("/api/today").catch(() => ({ next: null, upcoming: [] }))]);
     const st = S.state, today = st.today;
     const todayCls = (wk.days.find((d) => d.date === today) || { classes: [] }).classes;
     const now = new Date(); const nowM = now.getHours() * 60 + now.getMinutes();
@@ -379,26 +380,33 @@ async function viewHome() {
     const greet = hour < 5 ? "Доброї ночі" : hour < 12 ? "Доброго ранку" : hour < 18 ? "Доброго дня" : "Доброго вечора";
     const lecturedToday = new Set(items.filter((m) => m.date === today).map((m) => m.subject_id + m.type));
     const c = st.counts;
+    // 3.0: одна картка «Наступний крок» + пари сьогодні + один список «Що далі» (кроки, етапи, дедлайни, нові конспекти)
+    const nx = td.next;
+    const nextCard = nx ? `<section class="card pad v3-next" aria-label="Наступний крок">
+        <div class="v3-next-body"><div class="label-t accent">Наступний крок</div>
+          <div class="v3-next-title">${esc(nx.subject ? nx.subject + " · " : "")}${esc(nx.title)}</div>
+          ${nx.step ? `<div class="v3-next-step">${nx.step.n ? `Крок ${nx.step.n} з ${nx.total} — ` : ""}${esc(nx.step.title)}</div>` : `<div class="v3-next-step">Додай умову й попроси інструкцію в Claude</div>`}
+          <div class="v3-next-meta">${nx.total ? `<span class="v3-bar"><i style="width:${Math.round(100 * nx.done / nx.total)}%"></i></span><span>${nx.done} з ${nx.total} зроблено</span>` : ""}${nx.due ? `<span class="v3-chip ${shortDue(nx.due).cls}">здача: ${esc(shortDue(nx.due).t)}</span>` : ""}</div></div>
+        <a class="btn primary lg" href="${nx.href}">Продовжити ${icon("right")}</a></section>` : "";
+    const upRow = (u) => `<a class="v3-up" href="${esc(u.href)}"><span class="v3-up-when ${u.when ? shortDue(u.when).cls : "fresh"}">${u.when ? esc(shortDue(u.when).t) : "нове"}</span><span class="v3-up-title">${esc(u.title)}</span><span class="v3-up-sub">${esc(u.sub || "")}</span></a>`;
     setView(`
       <div class="page-head"><div><h1>${greet}!</h1>
-        <div class="sub">Сьогодні ${fmtDate(today, true)} · тиждень ${st.week.week} (${st.week.label})</div></div>
-        <div class="btn-row head-actions"><a class="btn lg" href="#/upload">${icon("plus")} Додати файли</a><a class="btn primary lg rec-btn" href="#/record">${icon("mic")} Записати лекцію</a></div></div>
-      <div class="hero">
+        <div class="sub">Сьогодні ${fmtDate(today, true)} · тиждень ${st.week.week} (${st.week.label})</div></div></div>
+      ${nextCard}
+      <div class="hero" style="margin-top:${nextCard ? "18px" : "0"}">
         <div class="card pad">
-          <div class="section-head"><h2>Сьогодні</h2><a class="small" href="#/schedule">Розклад →</a></div>
+          <div class="section-head"><h2>Пари сьогодні</h2><a class="small" href="#/schedule">Розклад →</a></div>
           <div class="today-list">${(() => {
             const card = (cl, dateFor, isToday) => {
               const isNow = isToday && minutes(cl.start) - 10 <= nowM && nowM <= minutes(cl.end);
               const past = isToday && minutes(cl.end) < nowM;
               const has = isToday && lecturedToday.has(cl.subject_id + cl.type);
-              const canAdd = isToday && minutes(cl.start) - 15 <= nowM;
               return `<div class="class-card ${isNow ? "now" : ""} ${past && has ? "past" : ""}" style="--c:${cl.subject.color}">
                 <div class="bar"></div><div class="time">${cl.start}–${cl.end}</div>
                 <div class="info">${isNow ? `<div class="now-tag">Зараз</div>` : ""}<div class="name">${esc(cl.subject.name)}</div>
                   <div class="sub">${esc(typeLabel(cl.type))} · ${esc(cl.room)}${cl.parity !== "all" ? " · " + PARITY[cl.parity].toLowerCase() : ""}</div></div>
-                ${has ? `<span class="badge s-done">${icon("check")} додано</span>` :
-                  isNow ? `<a class="btn sm primary" href="#/record?subject=${enc(cl.subject_id)}&type=${cl.type}">${icon("mic")} Записати</a>` :
-                  canAdd ? `<a class="btn sm" href="#/upload?subject=${enc(cl.subject_id)}&date=${dateFor}&time=${cl.start}&type=${cl.type}">${icon("upload")} Додати запис</a>` : ""}
+                ${has ? `<span class="badge s-done">${icon("check")} записано</span>` :
+                  isNow ? `<a class="btn sm primary" href="#/record?subject=${enc(cl.subject_id)}&type=${cl.type}">${icon("mic")} Записати</a>` : ""}
               </div>`;
             };
             let html = todayCls.length ? todayCls.map((cl) => card(cl, today, true)).join("") :
@@ -407,25 +415,19 @@ async function viewHome() {
             return html;
           })()}</div>
         </div>
-        <div class="card pad" id="dl-card"><h2>${icon("clock")} Дедлайни</h2><div class="small muted"><span class="spinner"></span></div></div>
+        <div class="card pad"><div class="section-head"><h2>Що далі</h2><a class="small" href="#/todo">Усе →</a></div>
+          <div class="v3-up-list">${td.upcoming.length ? td.upcoming.map(upRow).join("") : `<div class="empty" style="padding:14px">${icon("check")}<b>Найближчим часом нічого не треба здавати</b></div>`}</div></div>
       </div>
       ${claudeWaiting() ? `<div class="section">${claudeLine(claudeWaiting())}</div>` : ""}
       ${st.total ? "" : `<div class="section"><div class="card pad">
           <h2>Як це працює</h2>
           <ol class="small" style="margin:0;padding-left:18px;color:var(--text-2);display:flex;flex-direction:column;gap:8px">
-            <li><b>Запишіть лекцію</b> кнопкою «Записати лекцію» (на телефоні через Tailscale) — або на диктофон і перетягніть файл сюди.</li>
-            <li><b>Перетягніть файли</b> сюди: аудіо, презентацію, фото дошки. Предмет підбереться за розкладом.</li>
+            <li><b>Додай лекцію</b> кнопкою «Додати»: запис з мікрофона, аудіо, слайди чи фото дошки. Предмет підбереться за розкладом.</li>
             <li>${S.state.whisper.available ? "Аудіо <b>розшифрується локально</b> (безкоштовно, на вашому ПК)." : "За бажанням увімкніть <b>локальну розшифровку</b> в налаштуваннях — це пришвидшить роботу."}</li>
-            <li><b>Напишіть Claude</b> «Оброби нові лекції» — PDF-конспект з'явиться тут автоматично.</li>
+            <li><b>Напиши Claude</b> «Оброби нові лекції» — PDF-конспект з'явиться тут автоматично.</li>
           </ol>
-        </div></div>`}
-      <div class="section">
-        <div class="section-head"><h2>Останні лекції</h2>${items.length ? `<a class="small" href="#/lectures">Усі →</a>` : ""}</div>
-        <div class="card list">${items.length ? items.slice(0, 7).map(lectureRow).join("") :
-          `<div class="empty">${icon("mic")}<b>Ще немає жодної лекції</b>Перетягніть аудіо в будь-яке місце вікна або натисніть «Додати лекцію».</div>`}</div>
-      </div>`, render);
+        </div></div>`}`, render);
     bindCopyPrompt();
-    loadDeadlines($("#dl-card"));
   };
   await render();
 }
@@ -506,15 +508,34 @@ async function viewSubject(sid, q = {}) {
     if (tab.startsWith("t-")) { typ = q.type = tab.slice(2); tab = "lessons"; }
     if (tab === "map" || tab === "plan") { q.open = tab; tab = "materials"; }
     if (!tab || tab === "lectures" || (tab === "project" && !proj.exists)) tab = "lessons";
-    const lecturesTab = () => {
-      const list = items.filter((m) => !typ || (m.type || "W") === typ);
-      const byMonth = {};
-      const filt = types.length > 1 ? `<div class="seg" id="sj-types" style="margin-top:4px"><button class="${typ ? "" : "on"}" data-typ="">Усі</button>${types.map((t) => `<button class="${typ === t ? "on" : ""}" data-typ="${t}">${TYPE_TABS[t][0]} <span class="muted">${items.filter((m) => (m.type || "W") === t).length}</span></button>`).join("")}</div>` : "";
-      list.forEach((m) => { const k = (m.date || "").slice(0, 7); (byMonth[k] = byMonth[k] || []).push(m); });
-      return filt + (list.length ? Object.entries(byMonth).map(([k, ls]) => {
-        const [y, mo] = k.split("-").map(Number);
-        return `<div style="margin-top:14px"><h3 class="muted">${["Січень", "Лютий", "Березень", "Квітень", "Травень", "Червень", "Липень", "Серпень", "Вересень", "Жовтень", "Листопад", "Грудень"][mo - 1] || ""} ${y || ""}</h3><div class="card list">${ls.map(lectureRow).join("")}</div></div>`;
-      }).join("") : `<div class="card" style="margin-top:14px"><div class="empty">${icon("mic")}<b>Ще немає занять${typ ? " цього типу" : ""}</b><a class="btn sm" href="#/upload?subject=${enc(sid)}${typ ? `&type=${typ}` : ""}">${icon("plus")} Додати</a></div></div>`);
+    const isoDaysAgo = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
+    const lecturesTab = () => {  // 3.0: «Шлях семестру» — тижні згори вниз, у кожному лекції й лаби поруч
+      if (!items.length) return `<div class="card" style="margin-top:14px"><div class="empty">${icon("mic")}<b>Ще немає занять</b><a class="btn sm" href="#/upload?subject=${enc(sid)}">${icon("plus")} Додати</a></div></div>`;
+      const mon = (d) => { const x = parseDate(d); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x; };
+      const s0 = mon(S.state.settings.semester_start || S.state.today), thisMon = mon(S.state.today).getTime();
+      const weeks = {};
+      [...items].sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.time || "").localeCompare(b.time || "")).forEach((m) => {
+        const k = m.date ? mon(m.date).getTime() : 0; (weeks[k] = weeks[k] || []).push(m);
+      });
+      const card = (m) => {
+        const t = m.type || "W", recent = (m.date || "") >= isoDaysAgo(21);
+        const lab = PRACTICE.includes(t) && m.steps_brief && (recent || m.steps_brief.total);
+        const label = t === "W" ? "Лекція" : typeLabel(t);
+        let state = m.status === "done" ? (t === "W" ? "конспект готовий" : "конспект є") : (m.status_label || "");
+        let cls = m.status === "done" ? "ok" : "";
+        if (lab && m.steps_brief.total) {
+          state = m.submitted_at ? `здано · ${m.steps_brief.done} з ${m.steps_brief.total} кроків` : `крок ${Math.min(m.steps_brief.done + 1, m.steps_brief.total)} з ${m.steps_brief.total}`;
+          cls = m.submitted_at || m.steps_brief.done === m.steps_brief.total ? "ok" : recent ? "cur" : "";
+        } else if (lab && recent && !m.submitted_at && t !== "P") { state = "кроків ще немає"; cls = "cur"; }
+        return `<a class="v3-wcard ${cls === "cur" ? "cur" : ""}" href="#/lecture/${enc(m.id)}"><span class="label-t">${esc(label)}</span>
+          <b>${esc(m.display_title || "")}</b><span class="small ${cls === "ok" ? "ok-t" : cls === "cur" ? "accent" : "muted"}">${esc(state)}</span>
+          ${lab && m.steps_brief.total && !m.submitted_at ? `<span class="v3-bar sm"><i style="width:${Math.round(100 * m.steps_brief.done / m.steps_brief.total)}%"></i></span>` : ""}</a>`;
+      };
+      return `<ol class="v3-weeks">${Object.entries(weeks).sort((a, b) => +a[0] - +b[0]).map(([k, ls]) => {
+        const n = +k ? Math.floor((+k - s0.getTime()) / (7 * 86400000)) + 1 : null, d = new Date(+k);
+        return `<li class="v3-week ${+k === thisMon ? "now" : ""}"><div class="v3-wlabel">${n ? `Тиждень ${n}` : "Без дати"}<span>${+k === thisMon ? "цей тиждень" : n ? `${d.getDate()} ${MONTHS[d.getMonth()]}` : ""}</span></div>
+          <div class="v3-wcards">${ls.map(card).join("")}</div></li>`;
+      }).join("")}</ol>`;
     };
 
     const planTab = () => {
@@ -569,7 +590,7 @@ async function viewSubject(sid, q = {}) {
           ${done ? `<a class="btn" href="/api/subjects/${enc(sid)}/script.pdf" id="dl-script">${icon("download")} Скрипт PDF</a>` : ""}
           <a class="btn primary" href="#/upload?subject=${enc(sid)}">${icon("plus")} Додати лекцію</a></div></div>
       <div class="chips" style="margin-bottom:14px">${cls.map((c) => `<span class="badge">${DAYS_SHORT[c.day]} ${c.start}–${c.end} · ${c.type} · ${esc(c.room)}${c.parity !== "all" ? " · " + PARITY[c.parity].toLowerCase() : ""}</span>`).join("")}</div>
-      <div class="tabs" id="sj-tabs">${[["lessons", "list", "Заняття", items.length], ...(proj.exists ? [["project", "grad", "Проєкт", 0]] : []), ["materials", "folder", "Матеріали", mat.files.length + mat.links.length]].map(([k, ic, t, c]) => `<button data-tab="${k}" class="${tab === k ? "on" : ""}">${icon(ic)} ${t}${c ? `<span class="cnt">${c}</span>` : ""}</button>`).join("")}</div>
+      <div class="tabs" id="sj-tabs">${[["lessons", "list", "Шлях семестру", 0], ...(proj.exists ? [["project", "grad", "Проєкт", 0]] : []), ["materials", "folder", "Матеріали", mat.files.length + mat.links.length]].map(([k, ic, t, c]) => `<button data-tab="${k}" class="${tab === k ? "on" : ""}">${icon(ic)} ${t}${c ? `<span class="cnt">${c}</span>` : ""}</button>`).join("")}</div>
       <div id="sj-body">${tab === "project" ? projectHtml(sid, proj, pchat) : tab === "materials" ? materialsTab() : lecturesTab()}</div>`, render);
 
     bindExamPrep(render);
@@ -703,7 +724,8 @@ async function viewUpload(q) {
 
   const subjOptions = () => `<option value="">— Не вибрано —</option>` + S.schedule.subjects.map((s) => `<option value="${s.id}" ${U.subject === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("");
   setView(`
-    <div class="page-head"><div><h1>${U.attachTo ? "Додати файли до лекції" : "Додати лекцію"}</h1><div class="sub">Аудіо, презентації, фото дошки — усе разом або частинами</div></div></div>
+    <div class="page-head"><div><h1>${U.attachTo ? "Додати файли до лекції" : "Додати лекцію"}</h1><div class="sub">Аудіо, презентації, фото дошки — усе разом або частинами</div></div>
+      ${U.attachTo ? "" : `<a class="btn lg" href="#/record${U.subject ? `?subject=${enc(U.subject)}&type=${enc(U.type)}` : ""}">${icon("mic")} Записати з мікрофона</a>`}</div>
     <div class="upload-layout">
       <div>
         <div class="dropzone" id="dz"><div class="big">${icon("upload")}</div>
@@ -913,7 +935,7 @@ async function viewUpload(q) {
 }
 
 // ============================================================ LECTURE
-function renderMarkdown(md) {
+function renderMarkdown(md, imgUrl) {  // 3.1: imgUrl(src) — адреса малюнка ![…](rys/x.svg) поруч із .md
   const lines = md.replace(/\r/g, "").split("\n");
   let out = "", inList = null, inCode = false, para = [], table = [];
   const inline = (s) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*([^*]+)\*/g, "$1<i>$2</i>");
@@ -930,7 +952,11 @@ function renderMarkdown(md) {
     if (inCode) { out += esc(l) + "\n"; continue; }
     if (/^\s*\|.*\|\s*$/.test(l)) { flushP(); flushL(); table.push(l); continue; } else flushT();
     let m;
-    if ((m = l.match(/^(#{1,4})\s+(.*)/))) { flushP(); flushL(); out += `<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`; }
+    if (imgUrl && (m = l.match(/^\s*!\[([^\]]*)\]\(([^)\s]+)\)\s*$/)) && !/^[a-z]+:|^\/|\.\./i.test(m[2])) {
+      flushP(); flushL();
+      out += `<figure class="md-fig"><img src="${esc(imgUrl(m[2]))}" alt="${esc(m[1])}" loading="lazy">${m[1] ? `<figcaption>${inline(m[1])}</figcaption>` : ""}</figure>`;
+    }
+    else if ((m = l.match(/^(#{1,4})\s+(.*)/))) { flushP(); flushL(); out += `<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`; }
     else if ((m = l.match(/^\s*[-*]\s+(.*)/))) { flushP(); if (inList !== "ul") { flushL(); out += "<ul>"; inList = "ul"; } out += `<li>${inline(m[1])}</li>`; }
     else if ((m = l.match(/^\s*\d+[.)]\s+(.*)/))) { flushP(); if (inList !== "ol") { flushL(); out += "<ol>"; inList = "ol"; } out += `<li>${inline(m[1])}</li>`; }
     else if ((m = l.match(/^>\s?(.*)/))) { flushP(); flushL(); out += `<blockquote>${inline(m[1])}</blockquote>`; }
@@ -967,6 +993,7 @@ async function viewLecture(lid, q = {}) {
   let editingTranscript = false;
   const fileUrl = (f, dl) => `/api/lectures/${enc(L.id)}/files/${f.kind}/${enc(f.name)}${dl ? "?download=1" : ""}`;
   const outUrl = (n, dl) => `/api/lectures/${enc(L.id)}/output/${enc(n)}?${dl ? "download=1&" : ""}t=${Math.round(L.output.pdf_mtime || 0)}`;
+  const outImg = (src) => `/api/lectures/${enc(L.id)}/output/${src.split("/").map(encodeURIComponent).join("/")}?t=${Math.round(L.output.pdf_mtime || 0)}`;
 
   const stepper = () => {
     const tr = L.transcribe || {}; const files = L.files.length > 0;
@@ -1019,9 +1046,10 @@ async function viewLecture(lid, q = {}) {
     b.push(`<button class="btn" data-act="edit">${icon("edit")} Змінити</button>`);
     if (!S.state.remote_client) b.push(`<button class="btn ghost icon" data-act="folder" title="Відкрити папку лекції">${icon("folder")}</button>`);
     b.push(`<button class="btn ghost icon danger" data-act="del" title="Видалити">${icon("trash")}</button>`);
-    restActs = b.slice(1);
-    // на телефоні: головна дія + «⋯» (решта — у нижній шторці)
-    return b[0] + `<span class="act-rest">${b.slice(1).join("")}</span><button class="btn act-dots" data-act="more" title="Інші дії">${icon("more")} Ще</button>`;
+    // 3.0: одна головна кнопка, решта — у «⋯»; у лабі головна дія живе в картці поточного кроку
+    if (chatMode) b.push(`<button class="btn" data-act="chatzip">${icon("download")} Пакет .zip для чату</button>`);
+    restActs = chatMode ? b : b.slice(1);
+    return (chatMode ? "" : b[0]) + `<button class="btn icon act-dots" data-act="more" title="Інші дії" aria-label="Інші дії">${icon("more")}</button>`;
   };
   let restActs = [];
 
@@ -1031,24 +1059,78 @@ async function viewLecture(lid, q = {}) {
     const cnt = (k) => L.files.filter((f) => f.kind === k).length;
     const tr = L.transcribe?.state;
     const out = OUT_LABEL[L.type] || "Конспект";
-    const list = PRACTICE.includes(L.type)
-      ? [["zdacha", "check", "Що здати", (L.output.deliverables || []).length], ["plan", "list", "Інструкція", L.plan?.pending ? "…" : ""],
-         ["task", "file", "Завдання", cnt("task")], ["code", "code", "Мій код", cnt("code")], ["pdf", "pdf", out, ""],
+    const list = chatMode
+      ? [["plan", "list", "Інструкція повністю", L.plan?.pending ? "…" : ""], ["pdf", "pdf", "Конспект заняття", ""],
          ...((L.help || []).length ? [["help", "help", "Допоможи (через чергу)", L.help.length]] : [])]
-      : [["pdf", "pdf", out, ""]];
-    list.push(["files", "folder", "Файли", L.files.filter((f) => !["task", "code"].includes(f.kind)).length]);
+      : [];
+    list.push(["files", "folder", chatMode ? "Інші файли" : "Файли", L.files.filter((f) => !["task", "code"].includes(f.kind)).length]);
     if (L.has_transcript || tr || L.files.some((f) => f.kind === "audio")) list.push(["transcript", "wave", "Розшифровка", ""]);
     list.push(["notes", "edit", "Нотатки", ""]);
     return list;
   };
-  const open = new Set(PRACTICE.includes(L.type) ? ["zdacha", ...(L.plan?.has_plan || L.plan?.pending ? ["plan"] : []), ...(L.files.some((f) => f.kind === "task") ? [] : ["task"])] : ["pdf"]);
-  if (q.tab) open.add(q.tab === "lab" ? "zdacha" : q.tab);  // старі посилання ?tab=… відкривають потрібну секцію
+  const open = new Set();  // 3.0: усе другорядне згорнуте; головне — кроки (лаба) або текст конспекту (лекція)
+  if (q.tab && !["lab", "zdacha", "task", "code", "pdf"].includes(q.tab)) open.add(q.tab);  // старі посилання ?tab=… відкривають потрібну секцію
   if (q.t != null) open.add("transcript");
   const content = (k) => { const t = tab; tab = k; try { return tabContent(); } finally { tab = t; } };
   const secHtml = ([k, ic, label, n]) => `<details class="lsec" data-sec="${k}" ${open.has(k) ? "open" : ""}><summary>${icon(ic)} <b>${label}</b>${n ? `<span class="cnt">${n}</span>` : ""}</summary>
     <div class="sec-body" id="sec-${k}">${open.has(k) ? content(k) : ""}</div></details>`;
   const redrawSec = (k) => { const el = $(`#sec-${k}`); if (el) { el.innerHTML = content(k); bind(); } };
   const tabBody = () => sections().map(secHtml).join("");
+  const showPipeline = () => chatMode ? ["transcribing", "recording"].includes(L.status) : L.status !== "done";
+
+  const stepsHtml = () => {  // 3.0: «сходинки» — зроблене одним рядком, поточний крок розгорнутий, далі — сірим
+    const st = L.steps || { steps: [], total: 0, done: 0 };
+    const hasTask = L.files.some((f) => f.kind === "task");
+    const known = [...st.steps.filter((x) => x.done).map((x) => `${x.n}. ${x.title}`),
+      ...L.files.filter((f) => ["task", "code"].includes(f.kind)).map((f) => f.name), ...(L.related || []).map((r) => r.title)].slice(0, 6);
+    const chips = known.length ? `<div class="v3-known"><div class="label-t">Claude уже знає</div><div class="v3-chips">${known.map((k) => `<span>${esc(k)}</span>`).join("")}</div></div>` : "";
+    const work = `<div class="btn-row"><button class="btn primary lg" data-v3chat>${icon("sparkles")} Працювати з Claude</button>`;
+    if (!st.total) {
+      return `<section class="card pad v3-step cur"><div class="label-t accent">Крок 1</div>
+        <h2>${hasTask ? "Попроси інструкцію" : "Додай умову завдання"}</h2>
+        <p class="muted">${hasTask ? "Claude прочитає умову й розіб'є роботу на кроки. Вони з'являться тут, і кожен наступний знатиме, що зроблено в попередніх."
+          : "PDF, скріншот чи фото умови — кнопка «Додати файл» праворуч. Потім Claude складе кроки."}</p>${chips}${hasTask ? work + "</div>" : ""}</section>`;
+    }
+    const row = (x) => {
+      if (x.done) return `<li class="v3-li done"><span class="v3-dot ok">${icon("check")}</span><div><b>${x.n}. ${esc(x.title)}</b>
+        ${x.result ? `<div class="small muted">${esc(x.result)}</div>` : ""}</div><button class="btn ghost sm" data-stepundo="${x.n}" title="Повернути крок у роботу">↺</button></li>`;
+      if (x.n === st.current) return `<li class="v3-li"><span class="v3-dot cur">${x.n}</span><section class="card pad v3-step cur" aria-label="Поточний крок">
+        <div class="label-t accent">Зараз${x.minutes ? ` · ≈ ${x.minutes} хв` : ""}</div><h2>${x.n}. ${esc(x.title)}</h2>
+        ${x.body ? `<div class="md">${renderMarkdown(x.body)}</div>` : ""}${x.check ? `<div class="small"><b>Як перевірити:</b> ${esc(x.check)}</div>` : ""}
+        ${chips}${work}<button class="btn lg" data-stepdone="${x.n}">${icon("check")} Крок готовий</button></div></section></li>`;
+      return `<li class="v3-li next"><span class="v3-dot">${x.n}</span><div>${x.n}. ${esc(x.title)}</div></li>`;
+    };
+    const last = (L.chat?.journal || [])[0];
+    return `<ol class="v3-steps">${st.steps.map(row).join("")}</ol>
+      ${st.current == null ? `<div class="callout ok">${icon("check")}<div class="c-body"><div class="c-title">Усі кроки зроблено</div>Залишилось здати — список праворуч.</div></div>` : ""}
+      ${last ? `<div class="small muted v3-last">${icon("clock")} Останній чат: ${esc(last.title)}</div>` : ""}`;
+  };
+  const stepsProgress = () => {
+    const st = L.steps; if (!st || !st.total) return "";
+    const due = (L.checklist || []).filter((c) => c.due && !c.done).map((c) => c.due).sort()[0];
+    return `<div class="v3-next-meta"><span class="v3-bar"><i style="width:${Math.round(100 * st.done / st.total)}%"></i></span><span>${st.done} з ${st.total} кроків</span>
+      ${due ? `<span class="v3-chip ${shortDue(due).cls}">здача: ${esc(shortDue(due).t)}</span>` : ""}${L.submitted_at ? `<span class="v3-chip ok">здано</span>` : ""}</div>`;
+  };
+  const filesCard = () => {
+    const fl = L.files.filter((f) => ["task", "code"].includes(f.kind)), ds = L.output.deliverables || [];
+    return `<section class="card pad v3-side"><h3>Файли</h3>
+      ${fl.map((f) => `<a class="v3-file" href="${fileUrl(f)}" target="_blank">${icon("file")}<span>${esc(f.name)}</span><small>${f.kind === "task" ? "умова" : "мій код"}</small></a>`).join("")}
+      ${L.plan?.pdf ? `<a class="v3-file" href="${outUrl("plan.pdf")}" target="_blank">${icon("list")}<span>Інструкція (PDF)</span><small>Claude</small></a>` : ""}
+      ${ds.map((d) => `<a class="v3-file" href="${outUrl(d.name)}" target="_blank">${icon("check")}<span>${esc(d.title)}</span><small>до здачі</small></a>`).join("")}
+      ${!fl.length && !ds.length && !L.plan?.pdf ? `<div class="small muted">Поки порожньо</div>` : ""}
+      <button class="btn v3-add" data-v3add>${icon("plus")} Додати файл</button>
+      <input type="file" id="pf-in-task" data-v3kind="task" multiple hidden><input type="file" id="pf-in-code" data-v3kind="code" multiple hidden><input type="file" id="pf-in-other" data-v3kind="" multiple hidden></section>`;
+  };
+  const submitCard = () => checklistHtml(L) || (L.submitted_at ? "" : `<section class="card pad v3-side" data-lid="${esc(L.id)}"><h3>Що здати</h3><button class="btn primary" data-submit="1">${icon("check")} Здано</button></section>`);
+  const relatedCard = () => (L.related || []).length ? `<section class="card pad v3-side"><h3>Знадобиться</h3>
+    ${L.related.map((r) => r.id ? `<a href="#/lecture/${enc(r.id)}">${esc(r.title || r.date)}</a>` : `<span class="small">${esc(r.title)}</span>`).join("")}</section>` : "";
+  const notesArticle = () => {
+    if (!L.output.pdf) return content("pdf");
+    const r = L.output.result || {};
+    return `${checklistHtml(L)}<article class="card pad v3-article">${r.summary ? `<p class="v3-sum">${esc(r.summary)}</p>` : ""}
+      ${r.topics?.length ? `<div class="topics">${r.topics.map((t) => `<span>${esc(t)}</span>`).join("")}</div>` : ""}
+      ${L.notes_md ? `<div class="md">${renderMarkdown(L.notes_md, outImg)}</div>` : `<iframe class="pdf-frame" src="${outUrl(L.output.pdf)}#view=FitH" title="PDF"></iframe>`}</article>`;
+  };
 
   const tabContent = () => {
     if (tab === "pdf") {
@@ -1067,7 +1149,7 @@ async function viewLecture(lid, q = {}) {
           ${L.output.files.filter((f) => f.name !== L.output.pdf && !["result.json", "quiz.json", "plan.json", "plan.md"].includes(f.name) && !(PRACTICE.includes(L.type) && (L.output.deliverables || []).some((d) => d.name === f.name))).map((f) => `<a class="btn ghost sm" href="${outUrl(f.name, 1)}">${icon("file")} ${esc(f.name)}</a>`).join("")}
         </div>
         <iframe class="pdf-frame" src="${outUrl(L.output.pdf)}#view=FitH" title="PDF"></iframe>
-        ${L.notes_md ? `<details class="card pad" style="margin-top:14px"><summary style="cursor:pointer;font-weight:600">Текстова версія конспекту</summary><div class="md">${renderMarkdown(L.notes_md)}</div></details>` : ""}`;
+        ${L.notes_md ? `<details class="card pad" style="margin-top:14px"><summary style="cursor:pointer;font-weight:600">Текстова версія конспекту</summary><div class="md">${renderMarkdown(L.notes_md, outImg)}</div></details>` : ""}`;
     }
     if (tab === "plan") return planHtml(L, outUrl);
     if (tab === "zdacha") {  // 2.2: звіт, код, документація до здачі
@@ -1144,9 +1226,10 @@ async function viewLecture(lid, q = {}) {
       </div></div>
       <div class="btn-row" style="margin-top:16px" id="lec-actions">${actions()}</div>
       <div id="lec-check">${projectMeetingBox(L)}${checkBox()}${epNewBox(L)}</div>
-      <div id="lec-stepper" style="margin-top:16px">${stepper()}</div>
-      ${chatMode ? `<div class="section" id="lec-chat">${chatPanel("lecture", L.id, L.chat)}</div>` : ""}
-      <div class="section" id="lec-body">${tabBody()}</div>`,
+      ${chatMode ? stepsProgress() : ""}
+      <div id="lec-stepper" style="margin-top:16px">${showPipeline() ? stepper() : ""}</div>
+      <div class="v3-cols section"><div class="v3-main" id="lec-body">${chatMode ? stepsHtml() : notesArticle()}${tabBody()}</div>
+        <aside class="v3-aside">${chatMode ? filesCard() + submitCard() : ""}${relatedCard()}</aside></div>`,
       refresh);
     bind();
     if (open.has("files")) loadEpCands(L);
@@ -1160,7 +1243,7 @@ async function viewLecture(lid, q = {}) {
     const playing = $$("audio").some((a) => !a.paused);
     const typing = document.activeElement && /TEXTAREA|INPUT/.test(document.activeElement.tagName);
     if (playing || typing || editingTranscript) {
-      $("#lec-stepper").innerHTML = stepper(); $("#lec-actions").innerHTML = actions(); $("#lec-check").innerHTML = checkBox() + epNewBox(L); bindActions();
+      $("#lec-stepper").innerHTML = showPipeline() ? stepper() : ""; $("#lec-actions").innerHTML = actions(); $("#lec-check").innerHTML = checkBox() + epNewBox(L); bindActions();
     } else {
       if (L.output.pdf && !JSON.parse(prev)[2]?.pdf) open.add("pdf");
       draw();
@@ -1197,6 +1280,7 @@ async function viewLecture(lid, q = {}) {
         else if (a === "tr") { await POST(`/api/lectures/${enc(L.id)}/transcribe`); toast("Розшифровку запущено", "info"); }
         else if (a === "untr") { await POST(`/api/lectures/${enc(L.id)}/transcribe/cancel`); toast("Розшифровку зупинено", "info"); }
         else if (a === "folder") { await POST(`/api/lectures/${enc(L.id)}/open-folder`); }
+        else if (a === "chatzip") { location.href = `/api/chat/lecture/${enc(L.id)}/zip`; return; }
         else if (a === "del") {
           if (!(await confirmBox("Видалити лекцію?", `Лекцію буде переміщено в кошик (Налаштування → Кошик). Протягом ${S.state?.settings?.trash_days || 14} днів її можна відновити.`, "Видалити", true))) return;
           await DEL(`/api/lectures/${enc(L.id)}`); toast("Переміщено в кошик", "info"); location.hash = "#/lectures"; return;
@@ -1217,11 +1301,43 @@ async function viewLecture(lid, q = {}) {
     }));
   };
   const refreshForce = async () => { L = await GET(`/api/lectures/${enc(lid)}`); draw(); };
+  const bindSteps = () => {  // 3.0: «Працювати з Claude», «Крок готовий», «Додати файл»
+    $$("[data-v3chat]").forEach((b) => (b.onclick = async () => {
+      const st = L.steps || {}; const cur = (st.steps || []).find((x) => x.n === st.current);
+      const r = await modal({ title: "Працювати з Claude", okText: "Скопіювати запит", body: `<p class="small muted" style="margin-top:0">Запит відкриє чат з усім, що вже зроблено. Встав його в новий чат проєкту «Конспект» у Cowork.</p>
+        <div class="field"><label>Що треба зараз (необов'язково)</label><textarea class="input" name="note" placeholder="Напр.: крок 3 падає з помилкою «Permission denied»">${esc(cur ? `Krok ${cur.n}: ${cur.title}` : "")}</textarea></div>` });
+      if (!r) return;
+      try {
+        const C = await POST(`/api/chat/lecture/${enc(L.id)}`, { note: r.note || "" });
+        await copyText(C.prompt, "");
+        if (!S.state.remote_client) POST("/api/open-claude").catch(() => {});
+        toast("Запит скопійовано — встав його в новий чат проєкту «Конспект»", "ok", 4500);
+      } catch (e) { handleErr(e); }
+    }));
+    $$("[data-stepdone],[data-stepundo]").forEach((b) => (b.onclick = async () => {
+      const n = b.dataset.stepdone || b.dataset.stepundo;
+      try { L.steps = await POST(`/api/lectures/${enc(L.id)}/steps/${n}/done`, { done: !!b.dataset.stepdone }); draw(); } catch (e) { handleErr(e); }
+    }));
+    $$("[data-v3add]").forEach((b) => (b.onclick = async () => {
+      const r = await modal({ title: "Додати файл", okText: "Вибрати файл", body: `<div class="field"><label>Що це</label><select class="input" name="kind">
+        <option value="task">Умова завдання (PDF, скріншот, фото)</option><option value="code">Мій код або архів</option><option value="other">Інше (слайди, фото дошки)</option></select></div>` });
+      if (r) $(`#pf-in-${r.kind}`).click();
+    }));
+    $$("input[data-v3kind]").forEach((fi) => (fi.onchange = async () => {
+      S.uploading = true;
+      for (const f of fi.files) {
+        const fd = new FormData(); fd.append("file", f, f.name); if (fi.dataset.v3kind) fd.append("kind", fi.dataset.v3kind);
+        try { await api(`/api/lectures/${enc(L.id)}/files`, { method: "POST", body: fd }); } catch (e) { handleErr(e); }
+      }
+      S.uploading = false; toast("Додано"); await refreshForce();
+    }));
+  };
 
   const bind = () => {
     bindActions();
     bindPractice(L, refreshForce);
-    if ($("#lec-body")) bindTodos($("#lec-body"), refreshForce);  // «Здано» у вкладці «Здача»
+    bindTodos($("#view"), refreshForce);  // «Здано» і чекліст — збоку від кроків
+    bindSteps();
     bindReport(L, refreshForce);
     if (seekTo != null && $("#tr-body")) {
       const t0 = seekTo; seekTo = null;

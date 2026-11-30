@@ -165,6 +165,7 @@ async function viewTodo(q = {}) {
 
 // ---------------------------------------------------------------- 2.1: план до заняття і нові матеріали з ePortalu
 function planHtml(L, outUrl) {
+  const img = (src) => `/api/lectures/${enc(L.id)}/output/${src.split("/").map(encodeURIComponent).join("/")}`;  // 3.1: малюнки в інструкції
   const P = L.plan || {}; const hasTask = L.files.some((f) => f.kind === "task");
   const head = "";  // 2.7: чекліст — у секції «Що здати»
   if (P.pending) {
@@ -172,19 +173,19 @@ function planHtml(L, outUrl) {
       <p class="small muted" style="margin-top:0">${P.auto ? "Ви додали умову завдання — інструкцію поставлено в чергу автоматично." : "Інструкція в черзі Claude."} Він з'явиться тут сам: кроки виконання, що підготувати заздалегідь, заготовки коду, ризики й що здати.</p>
       ${claudeCallout(claudeWaiting() || 1)}
       <div class="btn-row" style="margin-top:10px"><button class="btn sm ghost" data-act="unplan">${icon("x")} Скасувати</button></div></div>
-      ${P.has_plan ? `<details class="card pad" style="margin-top:14px"><summary style="cursor:pointer;font-weight:600">Попередня версія інструкції</summary><div class="md">${renderMarkdown(P.md || "")}</div></details>` : ""}`;
+      ${P.has_plan ? `<details class="card pad" style="margin-top:14px"><summary style="cursor:pointer;font-weight:600">Попередня версія інструкції</summary><div class="md">${renderMarkdown(P.md || "", img)}</div></details>` : ""}`;
   }
   if (P.deferred && !P.pending) {
     return `${head}<div class="card pad"><h3 style="margin-top:0">${icon("clock")} Інструкція поставиться в чергу сама</h3>
       <p class="small muted" style="margin-top:0">Умову додано, але Claude ще відповідає на попередній запит по цьому заняттю. Щойно відповідь буде готова, інструкція піде в чергу автоматично — так відповіді не накладуться одна на одну.</p>${claudeCallout(claudeWaiting() || 1)}</div>
-      ${P.has_plan ? `<div class="card pad md" style="margin-top:14px">${renderMarkdown(P.md || "")}</div>` : ""}`;
+      ${P.has_plan ? `<div class="card pad md" style="margin-top:14px">${renderMarkdown(P.md || "", img)}</div>` : ""}`;
   }
   if (P.has_plan) {
     return `${head}<div class="btn-row" style="margin-bottom:10px">
         ${P.pdf ? `<a class="btn primary" href="${outUrl("plan.pdf", 1)}">${icon("download")} PDF інструкції</a><a class="btn" href="${outUrl("plan.pdf")}" target="_blank">${icon("external")} Відкрити</a>` : ""}
         <button class="btn" data-act="replan">${icon("refresh")} Оновити інструкцію</button>
         <span class="small muted">готовий ${relTime(P.completed_at)}</span></div>
-      <div class="card pad md">${renderMarkdown(P.md || "")}</div>`;
+      <div class="card pad md">${renderMarkdown(P.md || "", img)}</div>`;
   }
   return `${head}<div class="card"><div class="empty">${icon("list")}<b>Інструкції ще немає</b>
       ${hasTask ? "Умова є. Попроси інструкцію в чаті (кнопка «Скопіювати запит» вище) — Claude збереже її тут." : "Додай умову в «Завдання» (PDF, скріншот, фото), а тоді попроси інструкцію в чаті."}

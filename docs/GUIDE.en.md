@@ -34,14 +34,14 @@ From now on, whenever you need notes, write in a new chat of this project: **"Pr
 
 ![Home page](img/en/home.png)
 
-- **Today**: today's classes. Next to each is **Add a recording**, and during class **Record**.
-- **Deadlines**: what to submit and by when, from ePortal and the ones you added yourself (**Add**).
-- **Recent lectures**: a click opens the lecture. "Done" and PDF mean the notes are already there.
-- Left menu: **Today**, **Subjects**, **Semester**, **Add / record**. The rest (timetable, planner, search, settings) is under "More".
+- **Next step** — one card at the top: the nearest lab or project stage, which step you are on and when it is due. **Continue** opens exactly that step.
+- **Classes today** — today's timetable. During a class, **Record** appears next to it.
+- **What's next** — one list: lab steps, project stages, ePortal deadlines and new notes.
+- Left menu: **Add** at the top, then **Today**, **Subjects**, **Semester**. Timetable, planner, search and settings are small at the bottom.
 
 ## 4. Add a lecture
 
-Press **Add / record** (or **Add files** on the home page).
+Press **Add** at the top of the menu.
 
 ![Add lecture](img/en/add.png)
 
@@ -50,7 +50,7 @@ Press **Add / record** (or **Add files** on the home page).
 3. On the right, tick **Transcribe on this PC** and **Send to Claude for notes**.
 4. Press **Save lecture**.
 
-To record a lecture straight from the phone: the **Record a lecture** button on the home page.
+To record from the microphone: the **Record from microphone** button at the top of this page.
 
 ## 5. Get the notes
 
@@ -59,37 +59,38 @@ A few seconds after Claude finishes, the notes appear in the app by themselves.
 
 ![Lecture page with notes](img/en/lecture.png)
 
-- **Open PDF**: 3–4 pages of notes.
-- **Redo notes**: if you want them different, for example more detailed. You can add your wishes.
-- **Add files**: send slides or the second part of the recording later.
-- Below are collapsed sections: notes, files, transcript, personal notes. A click opens each one.
+- The notes are readable right on the page. **Open PDF** is the same version for printing.
+- **⋯** next to it: redo the notes, add files, change the subject or date, delete.
+- On the side, **Useful here** — which lab this topic is needed for. Files, transcript and personal notes are collapsed below.
 
-## 6. A lab: working in a chat with Claude
+## 6. A lab — step by step
 
-A lab, exercises or a seminar are best done in a separate chat with Claude rather than through the queue.
+The app shows a lab, exercises or a seminar as a ladder of steps. Each next step knows what was done in the previous ones.
 
-![Lab: "Working in a chat with Claude"](img/en/lab.png)
+![Lab: steps](img/en/lab.png)
 
-1. Open the lab and add the task description in the **Task** section (PDF, screenshot, photo).
-2. In the **Working in a chat with Claude** block, briefly write what you need, e.g. "make the instruction" or "step 3 fails with an error".
-3. Press **Copy request** and paste it into a **new** chat of the "Konspekt" project in Cowork.
-4. Claude reads the task, your code and the log of previous chats. At the end it adds to the **Chat log**: what's done and what's next.
-   The next chat continues from the same place.
-5. In **To submit**, tick the finished items, and once you've handed it in, press **Submitted**.
+1. Open the lab, press **Add file** on the right and choose **Task description** (PDF, screenshot, photo).
+2. Press **Work with Claude**: the request is copied and Claude opens on the PC. Paste it into a **new** chat of the "Konspekt" project.
+   Claude writes an instruction and splits it into steps — they appear on the page.
+3. The current step is expanded: what to do, how to check, and **Claude already knows** — previous steps, your files, lectures.
+   Stuck or ready to move on — **Work with Claude** again: the new chat continues from this step.
+4. Finished a step — **Step done**. It collapses into one line with the result, and the next step becomes current.
+   If Claude recorded the step's result in the chat itself, the step is marked without you.
+5. On the right, **To submit**: tick the items, and once you've handed it in, press **Submitted**.
 
-The **.zip pack** is for a chat without folder access, for example on the phone.
+The full instruction, class notes and transcript are collapsed below. The **.zip pack** for a phone chat is in **⋯**.
 
 ## 7. Subject and project
 
 Open **Subjects** → the subject you need. There are three tabs:
-- **Classes**: all lectures, labs and meetings by date; a type filter on top.
+- **Semester path**: weeks from top to bottom, lectures and labs side by side; each lab shows its current step.
 - **Project**: appears if the subject has a project.
 - **Materials**: subject files and links, topic plan, course map.
 
-![Project: stages and chat work](img/en/project.png)
+![Project: stages as steps](img/en/project.png)
 
-In **Project**, the stages with dates are at the top. When you hand in a stage, press **"…" submitted → next stage**.
-Below is the same **Working in a chat with Claude** block as in a lab.
+**Project** uses the same ladder, by stages. A submitted stage is one line; the current one is expanded: goal, summary of the last chat,
+**Work with Claude** and **Stage submitted**. Files are on the right, with one **Add file** button.
 
 Two more buttons at the top of the subject page. **Script PDF** merges all notes of the subject into one file.
 **Preparing for a test**: Claude makes a cheat sheet before a colloquium.

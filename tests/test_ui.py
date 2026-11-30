@@ -74,9 +74,8 @@ def test_home_desktop(server, pw):
     page, errs = _page(pw)
     page.goto(server + "/#/")
     expect(page.locator(".beta-badge")).to_be_visible()
-    todo = page.locator('#nav a[href="#/"] .count[title="Пунктів до здачі"]')  # 2.7: лічильник «здати» — на «Сьогодні»
-    expect(todo).to_have_text("2")  # 2.2: лише пункти з терміном на ±7 днів (третій — без дати)
-    expect(page.locator("#nav > a")).to_have_count(4 + 4)  # 2.8: 3 розділи + «Додати» і 4 у «Ще»
+    expect(page.locator("#nav > a")).to_have_count(1 + 3 + 4)  # 3.0: «Додати», 3 розділи і 4 дрібні в «Ще»
+    expect(page.locator(".v3-up", has_text="Sprawozdanie lab 1")).to_be_visible()  # 3.0: дедлайни — у «Що далі»
     shot(page, "pc_home")
     page.goto(server + "/#/todo")
     expect(page.locator(".todo-gh").first).to_contain_text("Найближчі 7 днів")
@@ -84,7 +83,6 @@ def test_home_desktop(server, pw):
     page.locator(".todo-check").first.click()
     page.wait_for_timeout(1500)
     expect(page.locator(".todo-done summary")).to_contain_text("1")
-    expect(todo).to_have_text("1")
     shot(page, "pc_todo")
     assert not errs, errs
 
@@ -194,27 +192,25 @@ def test_manage_and_custom(server, pw):
 def test_lab_page_tabs(server, pw):
     page, errs = _page(pw)
     page.goto(server + f"/#/lecture/{L}")
-    expect(page.locator(".chat-card")).to_be_visible()  # 2.7: «Робота в чаті»
-    expect(page.locator("#lec-tabs")).to_have_count(0)
-    page.fill("#chat-note", "Zrób instrukcję")
-    page.locator('[data-chat="copy"]').click()
-    expect(page.locator(".chat-card .section-head")).to_contain_text("запит складено")
-    shot(page, "pc_lab_chat")
+    expect(page.locator(".v3-step.cur h2")).to_have_text("Додай умову завдання")  # 3.0: кроків ще немає — перший крок
+    expect(page.locator("[data-v3chat]")).to_have_count(0)
+    shot(page, "pc_lab_empty")
     expect(page.locator(".todo-card")).to_be_visible()
     page.locator(".todo-card .todo-check").first.click()
     page.wait_for_timeout(500)
     expect(page.locator(".todo-card .todo.done").first).to_be_visible()
     expect(page.locator(".todo-card .small.muted")).to_contain_text("1/3")
     expect(page.locator('details[data-sec="help"]')).to_have_count(0)  # 2.7: «Допоможи» через чергу — лише якщо вже були питання
-    _tab(page, "task")
     page.set_input_files("#pf-in-task", files=[{"name": "zad.png", "mimeType": "image/png", "buffer": b"\x89PNG\r\n\x1a\n"}])
-    expect(page.locator("text=zad.png")).to_be_visible()
-    _tab(page, "code")
+    expect(page.locator(".v3-file", has_text="zad.png")).to_be_visible()
+    expect(page.locator(".v3-step.cur h2")).to_have_text("Попроси інструкцію")
+    expect(page.locator("[data-v3chat]")).to_be_visible()
     page.set_input_files("#pf-in-code", files=[{"name": "s.sh", "mimeType": "text/plain", "buffer": b"#!/bin/bash\necho hi\n"}])
-    expect(page.locator("text=s.sh")).to_be_visible()
-    page.locator(".code-peek summary").click()
-    expect(page.locator(".code-peek code")).to_contain_text("echo hi")
-    shot(page, "pc_lab_code")
+    expect(page.locator(".v3-file", has_text="s.sh")).to_be_visible()
+    page.locator("[data-v3chat]").click()
+    expect(page.locator('textarea[name="note"]')).to_be_visible()
+    page.keyboard.press("Escape")
+    shot(page, "pc_lab_files")
     # 2.1: умова → план у черзі
     _tab(page, "plan")
     expect(page.locator("text=Інструкція готується")).to_be_visible()  # у фікстурі ввімкнено auto_plan
@@ -251,17 +247,16 @@ def test_plan_ready_and_eportal_banner(server, pw):
 def test_subject_tabs_map(server, pw):
     page, errs = _page(pw)
     page.goto(server + "/#/subject/so")
-    expect(page.locator("#sj-tabs button")).to_have_count(2)  # 2.7: Заняття, Матеріали (у SO немає проєкту)
-    expect(page.locator('#sj-types [data-typ="L"]')).to_be_visible()
+    expect(page.locator("#sj-tabs button")).to_have_count(2)  # 3.0: Шлях семестру, Матеріали (у SO немає проєкту)
+    expect(page.locator(".v3-wcard", has_text="Lab 1")).to_be_visible()
     page.locator('#sj-tabs [data-tab="materials"]').click()
     page.locator("details.lsec summary", has_text="Карта курсу").click()
     expect(page.locator(".cm-row")).to_be_visible()
     expect(page.locator(".mem")).to_contain_text("Jak chce prowadzący")
     shot(page, "pc_subject_map")
     page.locator('#sj-tabs [data-tab="lessons"]').click()
-    page.locator('#sj-types [data-typ="L"]').click()
-    expect(page.locator(".row", has_text="Lab 1")).to_be_visible()
-    expect(page.locator(".row", has_text="Procesy")).to_have_count(0)
+    expect(page.locator(".v3-week").first).to_contain_text("Тиждень")
+    expect(page.locator(".v3-wcard", has_text="Procesy")).to_be_visible()
     assert not errs, errs
 
 

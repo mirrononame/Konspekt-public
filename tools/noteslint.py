@@ -5,8 +5,11 @@
 
 ERR — треба виправити до mkpdf (код виходу 1). WARN — подивитись, але можна лишити.
 """
+import os
 import re
 import sys
+
+SVG_BAD = ("marker", "script", "image", "foreignObject", "linearGradient", "radialGradient", "filter", "textPath", "style")
 
 
 def split_row(line: str) -> list[str]:
@@ -40,7 +43,7 @@ def items(block: str) -> int:
     return len(re.findall(r"^\s*(?:[-*]|\d+\.)\s+\S", block or "", re.M))
 
 
-def lint(md: str, typ: str = "W", lang: str = "pl") -> list[tuple[str, str]]:
+def lint(md: str, typ: str = "W", lang: str = "pl", base: str | None = None) -> list[tuple[str, str]]:
     out = []
     err = lambda m: out.append(("ERR", m))
     warn = lambda m: out.append(("WARN", m))
@@ -50,7 +53,7 @@ def lint(md: str, typ: str = "W", lang: str = "pl") -> list[tuple[str, str]]:
         err(f"заголовків «# …» має бути один, а є {len(h1)}")
     if not re.search(r"^\*\*Przedmiot:?\*\*", md, re.M):
         warn("немає рядка «**Przedmiot:** … · **Data:** …» під заголовком")
-    n = len(md)
+    n = len(body)  # 3.1: код в обсяг не рахується
     if typ == "W":
         za = section(body, r"Za 1 minut")
         if za is None:
@@ -97,6 +100,28 @@ def lint(md: str, typ: str = "W", lang: str = "pl") -> list[tuple[str, str]]:
             if len(split_row(r)) != w:
                 err(f"таблиця розпадеться: рядок має {len(split_row(r))} комірок замість {w}: {r[:60]}…")
                 break
+    # 3.1: малюнки ![Rys. …](rys/x.svg)
+    figs = re.findall(r"^\s*!\[([^\]]*)\]\(([^)\s]+)\)\s*$", body, re.M)
+    if len(figs) > 4:
+        warn(f"малюнків {len(figs)} — досить 1–3")
+    for alt, src in figs:
+        if not alt.strip():
+            warn(f"малюнок {src} без підпису «Rys. N. …»")
+        if re.match(r"^[a-z]+:|^/", src, re.I) or ".." in src or not re.search(r"\.(svg|png|jpe?g)$", src, re.I):
+            err(f"малюнок {src}: лише відносний шлях до .svg/.png/.jpg поруч із конспектом (rys/…)")
+            continue
+        if base is None:
+            continue
+        fp = os.path.join(base, src)
+        if not os.path.isfile(fp):
+            err(f"немає файлу малюнка {src}")
+        elif src.lower().endswith(".svg"):
+            svg = open(fp, encoding="utf-8", errors="replace").read()
+            bad = [t for t in SVG_BAD if re.search(rf"<{t}\b", svg)]
+            if bad:
+                err(f"{src}: заборонені елементи {', '.join(bad)} (див. protocol/R_rysunki.md)")
+            if "viewBox=" not in svg:
+                err(f"{src}: немає viewBox")
     if re.search(r"</?(?:mark|br|span|div|b|i|u)\b", body, re.I):
         err("HTML-теги (<mark>, <br>…) — у PDF вони з'являться як текст")
     if len(re.findall(r"\*\*", body)) % 2:
@@ -121,7 +146,7 @@ def main() -> None:
     typ = args[args.index("--type") + 1] if "--type" in args else "W"
     lang = args[args.index("--lang") + 1] if "--lang" in args else "pl"
     md = open(args[0], encoding="utf-8").read()
-    res = lint(md, typ, lang)
+    res = lint(md, typ, lang, base=os.path.dirname(os.path.abspath(args[0])))
     for lvl, msg in res:
         print(f"{lvl:4} {msg}")
     errs = sum(1 for lvl, _ in res if lvl == "ERR")

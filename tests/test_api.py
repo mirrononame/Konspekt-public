@@ -1,4 +1,5 @@
 """API-тести релізу 2.0 (на синтетичних даних)."""
+import re
 import json
 import hashlib
 from datetime import datetime, timedelta
@@ -13,7 +14,7 @@ def key(lid, q):
 
 def test_version_and_beta(client):
     st = client.get("/api/state").json()
-    assert st["version"].startswith("2.") and st["beta"] is True
+    assert re.match(r"\d+\.\d+\.\d+", st["version"]) and st["beta"] is True
     assert {"help_waiting", "explain_waiting"} <= set(st)
 
 
